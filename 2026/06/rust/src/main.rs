@@ -13,7 +13,6 @@ fn find_graph_center<'a>(g: &UnGraphMap<&'a str, i32>) -> Option<&'a str> {
     let mut min_eccentricity = i32::MAX;
     let mut center_node = None;
     for &u in &nodes {
-        // A dijkstra GraphMap esetén is működik
         let distances = dijkstra(g, u, None, |(_u, _v, weight)| *weight);
         let max_dist = distances.values().cloned().max().unwrap_or(0);
         if max_dist < min_eccentricity {
@@ -22,6 +21,12 @@ fn find_graph_center<'a>(g: &UnGraphMap<&'a str, i32>) -> Option<&'a str> {
         }
     }
     center_node
+}
+
+fn find_nodes_with_two_edges<'a>(g: &UnGraphMap<&'a str, i32>) -> Vec<&'a str> {
+    g.nodes()
+        .filter(|&node| g.neighbors(node).count() == 2)
+        .collect()
 }
 
 fn main() {
@@ -41,15 +46,46 @@ fn main() {
     //println!("{:?}", dot_output);
     //let mut file = File::create("graph.dot").unwrap();
     //file.write_all(dot_output.as_bytes()).unwrap();
-    //let center_node = find_graph_center(&g).unwrap();
-    //println!("{center_node}");
-    let goal = "2026";
     //let goal = "7";
-    let nodes = [("1", 47, 30), ("2", 29, 59), ("3", 56, 35)];
     //let nodes = [("1", 11, 20), ("2", 10, 22), ("3", 12, 20)];
+    let goal = find_graph_center(&g).unwrap();
+    println!("center: {goal}");
+    let corners = find_nodes_with_two_edges(&g);
+    println!("corners: {:?}", corners);
+    let nodes = [("1", 47, 30), ("2", 29, 59), ("3", 56, 35)];
+    for i in 0..corners.len() {
+        for j in i + 1..corners.len() {
+            let c = corners[i];
+            let goal = corners[j];
+            let distances = dijkstra(&g, c, Some(goal), |(_u, _v, weight)| *weight);
+            let v = distances.get(goal).unwrap();
+            println!("{c} -> {goal}: manhattan dist: {v}");
+        }
+    }
+    for c in &corners {
+        let distances = dijkstra(&g, *c, Some(goal), |(_u, _v, weight)| *weight);
+        let v = distances.get(goal).unwrap();
+        println!("{c} -> {goal}: manhattan dist: {v}");
+    }
+    let goal = "2026";
+    for c in &corners {
+        let distances = dijkstra(&g, *c, Some(goal), |(_u, _v, weight)| *weight);
+        let v = distances.get(goal).unwrap();
+        println!("{c} -> {goal}: manhattan dist: {v}");
+    }
+    for i in 0..corners.len() {
+        let c = corners[i];
+        for (n, _, _) in nodes {
+            let distances = dijkstra(&g, n, Some(c), |(_u, _v, weight)| *weight);
+            let v = distances.get(c).unwrap();
+            println!("{n}->{c}: manhattan dist: {v}");
+        }
+    }
     for (n, x, y) in nodes {
         let distances = dijkstra(&g, n, Some(goal), |(_u, _v, weight)| *weight);
         let v = distances.get(goal).unwrap();
-        println!("{x},{y}: manhattan dist: {v}");
+        println!("{n} coord: {x},{y}");
+        println!("{n}->{goal}: manhattan dist: {v}");
     }
+    println!("2026 coord?");
 }
