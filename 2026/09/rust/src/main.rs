@@ -1,55 +1,26 @@
+#![allow(clippy::needless_range_loop)]
+
 use std::collections::BTreeMap;
+
+type Dir = (i32, i32);
+
+const UP: Dir = (-1, 0);
+const DOWN: Dir = (1, 0);
+const LEFT: Dir = (0, -1);
+const RIGHT: Dir = (0, 1);
+
+/// Each direction with the pipe characters that connect back to the current cell.
+const DIRS: [(Dir, [char; 3]); 4] = [
+    (UP, ['F', '7', '|']),
+    (DOWN, ['L', 'J', '|']),
+    (LEFT, ['F', 'L', '-']),
+    (RIGHT, ['7', 'J', '-']),
+];
 
 fn main() {
     let input = include_str!("../../input.txt");
-    let dirs = [
-        ((-1, 0), ['F', '7', '|']),
-        ((1, 0), ['L', 'J', '|']),
-        ((0, -1), ['F', 'L', '-']),
-        ((0, 1), ['7', 'J', '-']),
-    ];
     let mut vv: Vec<Vec<char>> = input.lines().map(|line| line.chars().collect()).collect();
-    'loop1: loop {
-        // print(&vv);
-        for i in 0..vv.len() {
-            for j in 0..vv[i].len() {
-                if vv[i][j] == '.' {
-                    let c = get_new_char(&vv, &dirs, i, j);
-                    if c != '.' {
-                        vv[i][j] = c;
-                        continue 'loop1;
-                    }
-                }
-            }
-        }
-        for (i, _) in vv.iter().enumerate() {
-            for j in 1..vv[i].len() - 1 {
-                let c = vv[i][j];
-                if c == '.' {
-                    let b3 = vv[i][j - 1];
-                    let b4 = vv[i][j + 1];
-                    if ['F', 'L', '-'].contains(&b3) && ['7', 'J', '-'].contains(&b4) {
-                        vv[i][j] = '-';
-                        continue 'loop1;
-                    }
-                }
-            }
-        }
-        for i in 1..vv.len() - 1 {
-            for j in 0..vv[i].len() {
-                let c = vv[i][j];
-                if c == '.' {
-                    let b1 = vv[i - 1][j];
-                    let b2 = vv[i + 1][j];
-                    if ['F', '7', '|'].contains(&b1) && ['L', 'J', '|'].contains(&b2) {
-                        vv[i][j] = '|';
-                        continue 'loop1;
-                    }
-                }
-            }
-        }
-        break;
-    }
+    while fill_one(&mut vv) {}
     // print(&vv);
     let mut sum = 0;
     let mut map = BTreeMap::new();
@@ -69,6 +40,23 @@ fn main() {
     println!("{sum}");
 }
 
+/// Fills the first blank cell whose neighbours force a pipe.
+/// Returns true if a cell was changed.
+fn fill_one(vv: &mut [Vec<char>]) -> bool {
+    for i in 0..vv.len() {
+        for j in 0..vv[i].len() {
+            if vv[i][j] == '.' {
+                let c = get_new_char(vv, i, j);
+                if c != '.' {
+                    vv[i][j] = c;
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 fn _print(vv: &[Vec<char>]) {
     for i in vv {
         for j in i {
@@ -79,80 +67,42 @@ fn _print(vv: &[Vec<char>]) {
     println!();
 }
 
-fn get_new_char(vv: &[Vec<char>], dirs: &[((i32, i32), [char; 3])], i: usize, j: usize) -> char {
-    let mut actual_dirs = Vec::new();
-    let mut count = 0;
-    for &((di, dj), allowed_chars) in dirs.iter() {
+/// Maps two connection directions (in `DIRS` order) to the pipe joining them.
+fn pipe_for(d1: Dir, d2: Dir) -> char {
+    match (d1, d2) {
+        (UP, DOWN) => '|',
+        (LEFT, RIGHT) => '-',
+        (UP, LEFT) => 'J',
+        (DOWN, LEFT) => '7',
+        (UP, RIGHT) => 'L',
+        (DOWN, RIGHT) => 'F',
+        _ => '.',
+    }
+}
+
+/// Directions from (i, j) whose neighbour connects toward the cell.
+/// If `dots_count` is true, a `.` neighbour is also treated as available.
+fn candidates(vv: &[Vec<char>], i: usize, j: usize, dots_count: bool) -> Vec<Dir> {
+    let mut result = Vec::new();
+    for &((di, dj), allowed_chars) in DIRS.iter() {
         let i1 = i as i32 + di;
         let j1 = j as i32 + dj;
         if i1 >= 0 && j1 >= 0 && i1 < vv.len() as i32 && j1 < vv[i].len() as i32 {
             let c = vv[i1 as usize][j1 as usize];
-            if c == '.' || allowed_chars.contains(&c) {
-                count += 1;
-                actual_dirs.push((di, dj));
+            if (dots_count && c == '.') || allowed_chars.contains(&c) {
+                result.push((di, dj));
             }
         }
     }
-    if count < 2 {
-        return '.';
-    }
-    if count == 2 {
-        let d1 = actual_dirs[0];
-        let d2 = actual_dirs[1];
-        if d1 == dirs[0].0 && d2 == dirs[1].0 {
-            return '|';
+    result
+}
+
+fn get_new_char(vv: &[Vec<char>], i: usize, j: usize) -> char {
+    for dots_count in [true, false] {
+        let dirs = candidates(vv, i, j, dots_count);
+        if dirs.len() == 2 {
+            return pipe_for(dirs[0], dirs[1]);
         }
-        if d1 == dirs[2].0 && d2 == dirs[3].0 {
-            return '-';
-        }
-        if d1 == dirs[0].0 && d2 == dirs[2].0 {
-            return 'J';
-        }
-        if d1 == dirs[1].0 && d2 == dirs[2].0 {
-            return '7';
-        }
-        if d1 == dirs[0].0 && d2 == dirs[3].0 {
-            return 'L';
-        }
-        if d1 == dirs[1].0 && d2 == dirs[3].0 {
-            return 'F';
-        }
-    }
-    let mut actual_dirs = Vec::new();
-    let mut count = 0;
-    for &((di, dj), allowed_chars) in dirs.iter() {
-        let i1 = i as i32 + di;
-        let j1 = j as i32 + dj;
-        if i1 >= 0 && j1 >= 0 && i1 < vv.len() as i32 && j1 < vv[i].len() as i32 {
-            let c = vv[i1 as usize][j1 as usize];
-            if allowed_chars.contains(&c) {
-                count += 1;
-                actual_dirs.push((di, dj));
-            }
-        }
-    }
-    if count != 2 {
-        return '.';
-    }
-    let d1 = actual_dirs[0];
-    let d2 = actual_dirs[1];
-    if d1 == dirs[0].0 && d2 == dirs[1].0 {
-        return '|';
-    }
-    if d1 == dirs[2].0 && d2 == dirs[3].0 {
-        return '-';
-    }
-    if d1 == dirs[0].0 && d2 == dirs[2].0 {
-        return 'J';
-    }
-    if d1 == dirs[1].0 && d2 == dirs[2].0 {
-        return '7';
-    }
-    if d1 == dirs[0].0 && d2 == dirs[3].0 {
-        return 'L';
-    }
-    if d1 == dirs[1].0 && d2 == dirs[3].0 {
-        return 'F';
     }
     '.'
 }
